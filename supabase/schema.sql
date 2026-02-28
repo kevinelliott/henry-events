@@ -1,0 +1,12 @@
+create table profiles (id uuid references auth.users primary key, email text, full_name text, plan text default 'free', api_key text default gen_random_uuid()::text, created_at timestamptz default now());
+create table events (id uuid primary key default gen_random_uuid(), user_id uuid references auth.users, title text, slug text unique, description text, date date, time text, location text, banner_url text, status text default 'draft', created_at timestamptz default now());
+create table ticket_types (id uuid primary key default gen_random_uuid(), event_id uuid references events on delete cascade, name text, price numeric default 0, quantity_limit int, sold_count int default 0);
+create table orders (id uuid primary key default gen_random_uuid(), event_id uuid references events, ticket_type_id uuid references ticket_types, seller_id uuid references auth.users, buyer_name text, buyer_email text, quantity int default 1, total numeric, stripe_session_id text, status text default 'pending', created_at timestamptz default now());
+alter table profiles enable row level security;
+alter table events enable row level security;
+alter table orders enable row level security;
+create policy "own" on profiles for all using (auth.uid() = id);
+create policy "own" on events for all using (auth.uid() = user_id);
+create policy "own" on orders for all using (auth.uid() = seller_id);
+create or replace function handle_new_user() returns trigger language plpgsql security definer as $$ begin insert into profiles(id,email,full_name) values(new.id,new.email,new.raw_user_meta_data->>'full_name') on conflict do nothing; return new; end; $$;
+create trigger on_auth_user_created after insert on auth.users for each row execute procedure handle_new_user();
